@@ -24,7 +24,9 @@ async function iceServers(request, env) {
     { urls: ["stun:stun.l.google.com:19302"] }
   ];
 
-  if (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN) {
+  const turnKeyId = String(env.TURN_KEY_ID || "").trim();
+  const turnKeyApiToken = String(env.TURN_KEY_API_TOKEN || "").trim();
+  if (!turnKeyId || !turnKeyApiToken) {
     return jsonResponse({ iceServers: fallback, turnConfigured: false });
   }
 
@@ -39,12 +41,12 @@ async function iceServers(request, env) {
   try {
     const response = await fetch(
       "https://rtc.live.cloudflare.com/v1/turn/keys/" +
-        encodeURIComponent(env.TURN_KEY_ID) +
+        encodeURIComponent(turnKeyId) +
         "/credentials/generate-ice-servers",
       {
         method: "POST",
         headers: {
-          authorization: "Bearer " + env.TURN_KEY_API_TOKEN,
+          authorization: "Bearer " + turnKeyApiToken,
           "content-type": "application/json"
         },
         body: JSON.stringify({ ttl: 3600 })
@@ -52,7 +54,7 @@ async function iceServers(request, env) {
     );
 
     if (!response.ok) {
-      return jsonResponse({ iceServers: fallback, turnConfigured: true, turnError: true });
+      return jsonResponse({ iceServers: fallback, turnConfigured: true, turnError: true, turnErrorStatus: response.status });
     }
 
     const data = await response.json();
