@@ -127,25 +127,46 @@
     els.roomInput.disabled = !!state.room;
   }
 
-  function copyText(text, input) {
-    function fallback() {
-      if (input) {
-        input.focus();
-        input.select();
-        try {
-          if (document.execCommand('copy')) {
-            setStatus('链接已复制', state.connected ? 'ok' : 'wait');
-            return;
-          }
-        } catch (e) {}
+  function copyText(text, input, label, button) {
+    label = label || '链接';
+    function done() {
+      setStatus(label + '已复制', state.connected ? 'ok' : 'wait');
+      if (button) {
+        var oldText = button.textContent;
+        button.textContent = '已复制';
+        window.setTimeout(function () { button.textContent = oldText; }, 1500);
       }
-      setStatus('复制失败，请长按链接手动复制', 'wait');
+    }
+    function fallback() {
+      var target = input;
+      var temporary = null;
+      if (!target) {
+        temporary = document.createElement('textarea');
+        temporary.value = text;
+        temporary.setAttribute('readonly', 'readonly');
+        temporary.style.position = 'fixed';
+        temporary.style.left = '-9999px';
+        temporary.style.top = '0';
+        document.body.appendChild(temporary);
+        target = temporary;
+      }
+      target.focus();
+      target.select();
+      try {
+        target.setSelectionRange(0, target.value.length);
+      } catch (e) {}
+      var copied = false;
+      try { copied = document.execCommand('copy'); } catch (e2) {}
+      if (temporary && temporary.parentNode) temporary.parentNode.removeChild(temporary);
+      if (copied) {
+        done();
+        return;
+      }
+      setStatus('复制失败，请长按' + label + '手动复制', 'wait');
     }
 
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(function () {
-        setStatus('链接已复制', state.connected ? 'ok' : 'wait');
-      }, fallback);
+      navigator.clipboard.writeText(text).then(done, fallback);
     } else {
       fallback();
     }
@@ -321,17 +342,62 @@
   }
 
   function addMessage(text, mine) {
-    var box = document.createElement('div');
-    box.className = 'msg';
-    var head = document.createElement('div');
-    head.className = 'msg-head';
-    head.textContent = mine ? '我发送的文字' : '对方发送的文字';
-    var body = document.createElement('div');
-    body.textContent = text;
-    box.appendChild(head);
-    box.appendChild(body);
-    if (els.messages.firstChild) els.messages.insertBefore(box, els.messages.firstChild);
-    else els.messages.appendChild(box);
+    var empty = document.getElementById('chatEmpty');
+    if (empty && empty.parentNode) empty.parentNode.removeChild(empty);
+
+    var row = document.createElement('div');
+    row.className = 'msg-row ' + (mine ? 'mine' : 'theirs');
+
+    var avatar = document.createElement('div');
+    avatar.className = 'msg-avatar';
+    avatar.textContent = mine ? '我' : '对方';
+
+    var main = document.createElement('div');
+    main.className = 'msg-main';
+
+    var now = new Date();
+    var hour = now.getHours();
+    var minute = now.getMinutes();
+    var meta = document.createElement('div');
+    meta.className = 'msg-meta';
+    meta.textContent = (mine ? '我' : '对方') + ' · ' +
+      (hour < 10 ? '0' : '') + hour + ':' + (minute < 10 ? '0' : '') + minute;
+
+    var line = document.createElement('div');
+    line.className = 'msg-line';
+
+    var bubble = document.createElement('div');
+    bubble.className = 'msg-bubble';
+    bubble.textContent = text;
+
+    var copyBtn = document.createElement('button');
+    copyBtn.className = 'msg-copy';
+    copyBtn.type = 'button';
+    copyBtn.textContent = '复制';
+    copyBtn.setAttribute('aria-label', '复制这条文字');
+    copyBtn.addEventListener('click', function () {
+      copyText(text, null, '文字', copyBtn);
+    });
+
+    if (mine) {
+      line.appendChild(copyBtn);
+      line.appendChild(bubble);
+    } else {
+      line.appendChild(bubble);
+      line.appendChild(copyBtn);
+    }
+    main.appendChild(meta);
+    main.appendChild(line);
+
+    if (mine) {
+      row.appendChild(main);
+      row.appendChild(avatar);
+    } else {
+      row.appendChild(avatar);
+      row.appendChild(main);
+    }
+    els.messages.appendChild(row);
+    els.messages.scrollTop = els.messages.scrollHeight;
   }
 
   function addReceivedFile(name, size, url, elapsedMs) {
@@ -924,13 +990,23 @@
     setStatus('正在取消传输…', 'wait');
   });
 
-  els.sendTextBtn.addEventListener('click', function () {
+  function sendTextMessage() {
     var text = els.textInput.value.replace(/^\s+|\s+$/g, '');
     if (!text) return;
     if (sendControl({ type: 'text', text: text })) {
       addMessage(text, true);
       els.textInput.value = '';
       setStatus('文字已发送', 'ok');
+    }
+  }
+
+  els.sendTextBtn.addEventListener('click', sendTextMessage);
+  els.textInput.addEventListener('keydown', function (event) {
+    var finePointer = false;
+    try { finePointer = window.matchMedia('(pointer: fine)').matches; } catch (e) {}
+    if (finePointer && !event.shiftKey && (event.key === 'Enter' || event.keyCode === 13)) {
+      event.preventDefault();
+      sendTextMessage();
     }
   });
 

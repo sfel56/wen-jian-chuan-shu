@@ -61,8 +61,30 @@ input[type=file]{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
 .progress-bar{height:100%;width:0;background:#2f7df6;background:linear-gradient(90deg,#2f7df6,#7c5cff);transition:width .18s ease}
 .progress-text{color:#c8d5e8;font-size:14px;margin-top:8px;min-height:22px}
 .download-link{display:inline-block;margin-top:8px;background:#245b3a;border:1px solid #347a4e;color:#fff;text-decoration:none;border-radius:10px;padding:8px 13px;font-weight:650}
-.msg{white-space:pre-wrap;background:#101827;border:1px solid #26344a;border-radius:12px;padding:11px 12px;margin-top:10px;word-break:break-word}
-.msg-head{color:#8fa4bf;font-size:13px;margin-bottom:4px}
+.chat-box{margin-top:14px;background:#0d1523;border:1px solid #26344a;border-radius:14px;padding:14px;max-height:440px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.chat-empty{color:#8fa4bf;text-align:center;font-size:14px;padding:18px 8px}
+.msg-row{display:flex;align-items:flex-end;margin:0 0 14px}
+.msg-row:last-child{margin-bottom:2px}
+.msg-row.mine{justify-content:flex-end}
+.msg-row.theirs{justify-content:flex-start}
+.msg-avatar{width:34px;height:34px;border-radius:50%;background:#2b3a52;color:#dbe7f7;text-align:center;line-height:34px;font-size:13px;font-weight:700;flex:0 0 auto}
+.msg-row.theirs .msg-avatar{margin-right:8px}
+.msg-row.mine .msg-avatar{margin-left:8px;background:#2f7df6;color:#fff}
+.msg-main{max-width:76%;min-width:0}
+.msg-meta{color:#8fa4bf;font-size:12px;margin:0 4px 4px}
+.msg-row.mine .msg-meta{text-align:right}
+.msg-line{display:flex;align-items:flex-end}
+.msg-row.mine .msg-line{justify-content:flex-end}
+.msg-bubble{white-space:pre-wrap;word-break:break-word;line-height:1.55;border-radius:16px;padding:10px 13px;background:#22334d;color:#eef3fb;border:1px solid #2b3a52}
+.msg-row.theirs .msg-bubble{border-bottom-left-radius:5px}
+.msg-row.mine .msg-bubble{background:#2f7df6;background:linear-gradient(135deg,#2f7df6,#7c5cff);border:0;color:#fff;border-bottom-right-radius:5px}
+.msg-copy{flex:0 0 auto;border:1px solid #355078;background:#17202f;color:#c8d5e8;border-radius:999px;padding:6px 10px;font-size:13px;cursor:pointer;min-height:32px}
+.msg-row.theirs .msg-copy{margin-left:7px}
+.msg-row.mine .msg-copy{margin-right:7px}
+.msg-copy:active{opacity:.75}
+.composer{display:flex;align-items:flex-end;margin-top:12px}
+.composer textarea{flex:1 1 auto;min-height:48px;max-height:140px;margin-right:10px}
+.composer .btn{flex:0 0 auto}
 .notes{color:#a9b7ca;font-size:14px}
 .notes li{margin:6px 0}
 .footer{text-align:center;color:#8296af;font-size:14px;margin-top:22px}
@@ -81,7 +103,13 @@ html.light .file-picker span,html.light .file-size{color:#64778f}
 html.light .list li{border-top-color:#e0e8f2}
 html.light .progress{background:#e6edf6;border-color:#d3dfef}
 html.light .progress-text{color:#40536b}
-html.light .msg{background:#f5f8fc;border-color:#dbe5f1}
+html.light .chat-box{background:#f5f8fc;border-color:#dbe5f1}
+html.light .chat-empty,html.light .msg-meta{color:#64778f}
+html.light .msg-avatar{background:#dbe7f7;color:#31527d}
+html.light .msg-row.mine .msg-avatar{background:#2f7df6;color:#fff}
+html.light .msg-bubble{background:#fff;color:#17202f;border-color:#dbe5f1}
+html.light .msg-row.mine .msg-bubble{color:#fff}
+html.light .msg-copy{background:#fff;color:#31527d;border-color:#bfd2ea}
 html.light .btn{background:#e8f0fa;color:#17365f;border-color:#bfd2ea}
 html.light .btn.primary{color:#fff}
 html.light .btn.danger{background:#fdecec;color:#8a2636;border-color:#efb8c0}
@@ -94,6 +122,11 @@ html.light .btn.danger{background:#fdecec;color:#8a2636;border-color:#efb8c0}
   .qr-wrap canvas{width:166px;height:166px}
   .share-box{display:block}
   .btn{padding:11px 13px}
+  .chat-box{padding:12px 10px;max-height:400px}
+  .msg-main{max-width:72%}
+  .msg-avatar{width:30px;height:30px;line-height:30px;font-size:12px}
+  .msg-copy{padding:5px 8px}
+  .composer textarea{margin-right:8px}
 }
 </style>
 </head>
@@ -159,12 +192,13 @@ html.light .btn.danger{background:#fdecec;color:#8a2636;border-color:#efb8c0}
   </section>
 
   <section class="card">
-    <h2>发送文字</h2>
-    <textarea id="textInput" placeholder="输入要发送的文字"></textarea>
-    <div class="row">
-      <button class="btn primary" id="sendTextBtn" type="button" disabled>发送文字</button>
+    <h2>文字聊天</h2>
+    <div id="messages" class="chat-box"><div class="chat-empty" id="chatEmpty">连接成功后，可以在这里发送文字。</div></div>
+    <div class="composer">
+      <textarea id="textInput" placeholder="输入要发送的文字"></textarea>
+      <button class="btn primary" id="sendTextBtn" type="button" disabled>发送</button>
     </div>
-    <div id="messages"></div>
+    <p class="hint">电脑上按 Enter 发送，Shift + Enter 换行；每条消息旁边都可以一键复制。</p>
   </section>
 
   <section class="card">
