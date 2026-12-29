@@ -215,8 +215,8 @@
         if (xhr.readyState !== 4) return;
         try {
           var data = JSON.parse(xhr.responseText || '{}');
-          state.turnConfigured = !!data.turnConfigured;
-          els.turnText.textContent = state.turnConfigured ? '已配置' : '未配置';
+          state.turnConfigured = !!data.turnConfigured && !data.turnError;
+          els.turnText.textContent = data.turnError ? '配置错误' : (state.turnConfigured ? '已配置' : '未配置');
           resolve(data.iceServers && data.iceServers.length ? data.iceServers : fallback);
         } catch (e) {
           els.turnText.textContent = '未知';
