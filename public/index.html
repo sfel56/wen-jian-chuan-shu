@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>文件传输 - 随风而来</title>
+<meta name="description" content="浏览器之间点对点传输文件，优先直连，失败时可使用中继。">
+<meta name="theme-color" content="#0e1420">
+<script>
+(function(){try{if(localStorage.getItem('wenjianchuanshu-theme')==='light'){document.documentElement.className='light';}}catch(e){}})();
+</script>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{background:#0e1420}
+body{margin:0;background:#0e1420;color:#eef3fb;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-size:16px;line-height:1.55}
+a{color:#8fc1ff}
+.wrap{max-width:880px;margin:0 auto;padding:22px 16px 36px}
+.top{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:18px}
+h1{font-size:30px;line-height:1.2;margin:0 0 6px;font-weight:750}
+.sub{color:#a9b7ca;margin:0}
+.theme-btn{flex:0 0 auto;width:44px;height:44px;border:1px solid #2b3a52;border-radius:12px;background:#17202f;color:#eef3fb;font-size:20px;cursor:pointer}
+.card{background:#17202f;border:1px solid #26344a;border-radius:16px;padding:18px;margin:0 0 16px;box-shadow:0 10px 28px rgba(0,0,0,.18)}
+.card h2{font-size:19px;margin:0 0 12px}
+.status-line{display:flex;align-items:center;min-height:28px}
+.dot{width:11px;height:11px;border-radius:50%;background:#8492a6;margin-right:10px;flex:0 0 auto}
+.dot.wait{background:#f5b84b}
+.dot.ok{background:#35c759}
+.dot.bad{background:#ff5c5c}
+.status-text{font-weight:650;word-break:break-word}
+.meta{display:flex;flex-wrap:wrap;margin-top:10px}
+.pill{background:#101827;border:1px solid #2b3a52;border-radius:999px;padding:5px 10px;margin:0 8px 8px 0;color:#c8d5e8;font-size:14px}
+.pill strong{color:#fff;font-weight:700}
+.row{display:flex;flex-wrap:wrap;margin:0 -5px}
+.row>*{margin:5px}
+.btn{appearance:none;border:1px solid #355078;background:#22334d;color:#fff;border-radius:12px;padding:11px 16px;font-size:16px;cursor:pointer;min-height:46px}
+.btn.primary{border:0;background:#2f7df6;background:linear-gradient(135deg,#2f7df6,#7c5cff);font-weight:700}
+.btn.danger{background:#4a2430;border-color:#7a3547}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+input[type=text],textarea{width:100%;border:1px solid #31435f;border-radius:12px;background:#0f1726;color:#fff;padding:12px 13px;font-size:16px;outline:none}
+input[type=text]:focus,textarea:focus{border-color:#5b9dff}
+textarea{min-height:92px;resize:vertical}
+.code-input{text-transform:uppercase;letter-spacing:2px;font-weight:700;text-align:center}
+.grow{flex:1 1 220px}
+.room-code{font-size:34px;letter-spacing:5px;font-weight:800;text-align:center;margin:8px 0;word-break:break-all}
+.share-box{display:flex;flex-wrap:wrap;align-items:flex-start}
+.qr-wrap{background:#fff;border-radius:14px;padding:10px;width:196px;height:196px;margin:8px 16px 8px 0;flex:0 0 auto}
+.qr-wrap canvas{width:176px;height:176px;display:block}
+.share-main{flex:1 1 280px;min-width:0}
+.hint{color:#9fb0c6;font-size:14px;margin:8px 0 0}
+.file-picker{display:block;border:1.5px dashed #3b587f;border-radius:14px;padding:22px 14px;text-align:center;background:#111b2b;cursor:pointer}
+.file-picker strong{display:block;font-size:18px;margin-bottom:4px}
+.file-picker span{color:#9fb0c6;font-size:14px}
+input[type=file]{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
+.list{margin:12px 0 0;padding:0;list-style:none}
+.list li{border-top:1px solid #26344a;padding:10px 0;word-break:break-word}
+.list li:first-child{border-top:0}
+.file-name{font-weight:650}
+.file-size{color:#9fb0c6;font-size:14px;margin-left:6px}
+.progress{height:12px;background:#0d1523;border-radius:999px;overflow:hidden;margin-top:14px;border:1px solid #26344a}
+.progress-bar{height:100%;width:0;background:#2f7df6;background:linear-gradient(90deg,#2f7df6,#7c5cff);transition:width .18s ease}
+.progress-text{color:#c8d5e8;font-size:14px;margin-top:8px;min-height:22px}
+.download-link{display:inline-block;margin-top:8px;background:#245b3a;border:1px solid #347a4e;color:#fff;text-decoration:none;border-radius:10px;padding:8px 13px;font-weight:650}
+.msg{white-space:pre-wrap;background:#101827;border:1px solid #26344a;border-radius:12px;padding:11px 12px;margin-top:10px;word-break:break-word}
+.msg-head{color:#8fa4bf;font-size:13px;margin-bottom:4px}
+.notes{color:#a9b7ca;font-size:14px}
+.notes li{margin:6px 0}
+.footer{text-align:center;color:#8296af;font-size:14px;margin-top:22px}
+.spinner{display:inline-block;width:16px;height:16px;border:2px solid #49617f;border-top-color:#fff;border-radius:50%;vertical-align:-3px;margin-right:8px;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+html.light{background:#eef2f7}
+html.light body{background:#eef2f7;color:#17202f}
+html.light .sub,html.light .hint,html.light .notes,html.light .footer{color:#5d6d82}
+html.light .card{background:#fff;border-color:#d8e1ee;box-shadow:0 8px 24px rgba(30,50,80,.08)}
+html.light .theme-btn{background:#fff;color:#17202f;border-color:#ccd8e8}
+html.light .pill{background:#eef4fb;border-color:#d3dfef;color:#40536b}
+html.light .pill strong{color:#17202f}
+html.light input[type=text],html.light textarea{background:#fff;color:#17202f;border-color:#c8d5e6}
+html.light .file-picker{background:#f5f8fc;border-color:#a9c2df}
+html.light .file-picker span,html.light .file-size{color:#64778f}
+html.light .list li{border-top-color:#e0e8f2}
+html.light .progress{background:#e6edf6;border-color:#d3dfef}
+html.light .progress-text{color:#40536b}
+html.light .msg{background:#f5f8fc;border-color:#dbe5f1}
+html.light .btn{background:#e8f0fa;color:#17365f;border-color:#bfd2ea}
+html.light .btn.primary{color:#fff}
+html.light .btn.danger{background:#fdecec;color:#8a2636;border-color:#efb8c0}
+@media (max-width:560px){
+  .wrap{padding:16px 12px 30px}
+  h1{font-size:26px}
+  .card{padding:15px;border-radius:14px}
+  .room-code{font-size:29px;letter-spacing:3px}
+  .qr-wrap{margin:8px auto;width:186px;height:186px}
+  .qr-wrap canvas{width:166px;height:166px}
+  .share-box{display:block}
+  .btn{padding:11px 13px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>文件传输</h1>
+      <p class="sub">两台设备打开同一房间，浏览器之间直接传文件。</p>
+    </div>
+    <button class="theme-btn" id="themeBtn" type="button" aria-label="切换深色浅色">☀</button>
+  </div>
+
+  <section class="card">
+    <div class="status-line"><span class="dot" id="statusDot"></span><span class="status-text" id="statusText">先创建房间，或输入对方的房间码</span></div>
+    <div class="meta">
+      <span class="pill">连接路径：<strong id="pathText">未连接</strong></span>
+      <span class="pill">延迟：<strong id="rttText">-</strong></span>
+      <span class="pill">中继兜底：<strong id="turnText">检测中</strong></span>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>1. 进入同一房间</h2>
+    <div class="row">
+      <button class="btn primary" id="createBtn" type="button">创建房间</button>
+      <div class="grow"><input class="code-input" id="roomInput" type="text" maxlength="16" placeholder="输入房间码" autocomplete="off" autocapitalize="characters"></div>
+      <button class="btn" id="joinBtn" type="button">加入房间</button>
+    </div>
+
+    <div id="shareArea" hidden>
+      <div class="room-code" id="roomCodeText"></div>
+      <div class="share-box">
+        <div class="qr-wrap"><canvas id="qrCanvas" width="176" height="176"></canvas></div>
+        <div class="share-main">
+          <input id="shareLink" type="text" readonly>
+          <div class="row">
+            <button class="btn" id="copyLinkBtn" type="button">复制链接</button>
+            <button class="btn danger" id="leaveBtn" type="button">离开房间</button>
+          </div>
+          <p class="hint">让另一台设备扫码、打开链接，或输入上面的房间码。链接相当于取件钥匙，不要发给不相干的人。双方都进入后会自动连接。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>2. 发送文件</h2>
+    <label class="file-picker" for="fileInput">
+      <strong>选择文件</strong>
+      <span>可以一次选多个；连接成功后才能发送</span>
+    </label>
+    <input id="fileInput" type="file" multiple>
+    <ul class="list" id="selectedList"></ul>
+    <div class="row">
+      <button class="btn primary" id="sendFilesBtn" type="button" disabled>发送所选文件</button>
+      <button class="btn" id="speedTestBtn" type="button" disabled>测速 4 MB</button>
+      <button class="btn danger" id="cancelBtn" type="button" hidden>取消传输</button>
+    </div>
+    <div class="progress"><div class="progress-bar" id="progressBar"></div></div>
+    <div class="progress-text" id="progressText">尚未开始传输</div>
+    <p class="hint">接收方会把文件先放在浏览器内存里。手机上建议先传小文件测试；几百 MB 以上的文件可能因内存不足失败。</p>
+  </section>
+
+  <section class="card">
+    <h2>发送文字</h2>
+    <textarea id="textInput" placeholder="输入要发送的文字"></textarea>
+    <div class="row">
+      <button class="btn primary" id="sendTextBtn" type="button" disabled>发送文字</button>
+    </div>
+    <div id="messages"></div>
+  </section>
+
+  <section class="card">
+    <h2>收到的文件</h2>
+    <div id="receivedEmpty" class="hint">还没有收到文件。</div>
+    <ul class="list" id="receivedList"></ul>
+  </section>
+
+  <section class="card notes">
+    <h2>说明</h2>
+    <ul>
+      <li>页面和牵线服务只交换连接信息，文件不上传到服务器保存。</li>
+      <li>优先尝试局域网或公网直连；直连失败且已配置 TURN 时，才会走加密中继。</li>
+      <li>传输时不要关闭页面。手机切到后台后，浏览器可能暂停或断开连接。</li>
+      <li>如果一直连不上，先确认两边房间码一致，再尝试开关代理、换 Wi-Fi/移动网络。</li>
+    </ul>
+  </section>
+
+  <div class="footer"><a href="https://123476.xyz">返回随风而来 · 工具导航</a></div>
+</div>
+<script src="/qrcode.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
