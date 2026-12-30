@@ -25,6 +25,13 @@
     leaveBtn: $('leaveBtn'),
     qrCanvas: $('qrCanvas'),
     fileInput: $('fileInput'),
+    imageInput: $('imageInput'),
+    attachBtn: $('attachBtn'),
+    attachSheet: $('attachSheet'),
+    sheetMask: $('sheetMask'),
+    chooseImageBtn: $('chooseImageBtn'),
+    chooseFileBtn: $('chooseFileBtn'),
+    sheetCancelBtn: $('sheetCancelBtn'),
     selectedList: $('selectedList'),
     selectedTray: $('selectedTray'),
     sendFilesBtn: $('sendFilesBtn'),
@@ -939,6 +946,7 @@
     next().then(function () {
       state.selectedFiles = [];
       els.fileInput.value = '';
+      els.imageInput.value = '';
       renderSelectedFiles();
       setStatus('所选文件全部发送完成', 'ok');
     }).catch(function (error) {
@@ -1053,13 +1061,28 @@
     leaveRoom(false);
   });
 
-  els.fileInput.addEventListener('change', function () {
-    state.selectedFiles = Array.prototype.slice.call(els.fileInput.files || []);
+  function closeAttachSheet() {
+    els.attachSheet.hidden = true;
+    els.sheetMask.hidden = true;
+  }
+  els.attachBtn.addEventListener('click', function () {
+    els.attachSheet.hidden = false;
+    els.sheetMask.hidden = false;
+  });
+  els.sheetMask.addEventListener('click', closeAttachSheet);
+  els.sheetCancelBtn.addEventListener('click', closeAttachSheet);
+  els.chooseImageBtn.addEventListener('click', closeAttachSheet);
+  els.chooseFileBtn.addEventListener('click', closeAttachSheet);
+
+  function onFilesChosen(input) {
+    state.selectedFiles = Array.prototype.slice.call(input.files || []);
     renderSelectedFiles();
     if (state.selectedFiles.length) {
-      setStatus(state.connected ? '文件已选好，可以发送' : '文件已选好，连接成功后发送', state.connected ? 'ok' : 'wait');
+      setStatus(state.connected ? '已选好，可以发送' : '已选好，连接成功后发送', state.connected ? 'ok' : 'wait');
     }
-  });
+  }
+  els.fileInput.addEventListener('change', function () { onFilesChosen(els.fileInput); });
+  els.imageInput.addEventListener('change', function () { onFilesChosen(els.imageInput); });
 
   els.sendFilesBtn.addEventListener('click', sendFiles);
   els.speedTestBtn.addEventListener('click', runSpeedTest);

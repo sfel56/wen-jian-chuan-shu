@@ -154,6 +154,20 @@ html.light .msg-avatar{background:#d8d8d8;color:#555}
 html.light .msg-row.mine .msg-avatar{background:#07c160;color:#fff}
 html.light .attach-btn{background:#fff;color:#333;border-color:#d8d8d8}
 html.light .composer-bar textarea{background:#fff}
+
+.sheet-mask{position:fixed;left:0;right:0;top:0;bottom:0;background:rgba(0,0,0,.48);z-index:90}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:91;background:#17202f;border-top:1px solid #2b3a52;border-radius:18px 18px 0 0;padding:10px 14px 18px;box-shadow:0 -12px 36px rgba(0,0,0,.35)}
+.sheet-title{text-align:center;color:#8fa4bf;font-size:14px;padding:6px 0 10px}
+.sheet-option{display:flex;align-items:center;width:100%;box-sizing:border-box;border:1px solid #2b3a52;background:#101827;color:#eef3fb;border-radius:14px;padding:15px 16px;margin:0 0 10px;font-size:17px;cursor:pointer;text-align:left}
+.sheet-option strong{display:block;font-size:17px}
+.sheet-option span{display:block;color:#8fa4bf;font-size:13px;margin-top:2px}
+.sheet-icon{width:44px;height:44px;flex:0 0 auto;border-radius:12px;background:#22334d;text-align:center;line-height:44px;font-size:22px;margin-right:13px}
+.sheet-cancel{width:100%;border:0;background:transparent;color:#c8d5e8;padding:13px;font-size:16px;cursor:pointer}
+html.light .sheet{background:#f7f7f7;border-color:#e2e2e2}
+html.light .sheet-option{background:#fff;color:#111;border-color:#e5e5e5}
+html.light .sheet-option span,html.light .sheet-title{color:#888}
+html.light .sheet-icon{background:#eef4fb}
+html.light .sheet-cancel{color:#333}
 @media (max-width:560px){
   .chat-box{height:500px;max-height:60vh;padding:14px 10px}
   .file-card{width:245px;padding:10px}
@@ -243,8 +257,9 @@ html.light .composer-bar textarea{background:#fff}
     </div>
 
     <div class="composer-bar">
-      <label class="attach-btn" for="fileInput" aria-label="选择文件" title="选择文件">+</label>
+      <button class="attach-btn" id="attachBtn" type="button" aria-label="选择图片或文件" title="选择图片或文件">+</button>
       <input id="fileInput" type="file" multiple>
+      <input id="imageInput" type="file" accept="image/*" multiple>
       <textarea id="textInput" placeholder="输入文字，点 + 选择文件"></textarea>
       <button class="btn primary" id="sendTextBtn" type="button" disabled>发送</button>
     </div>
@@ -265,6 +280,20 @@ html.light .composer-bar textarea{background:#fff}
   </section>
 
   <div class="footer"><a href="https://123476.xyz">返回随风而来 · 工具导航</a></div>
+</div>
+
+<div class="sheet-mask" id="sheetMask" hidden></div>
+<div class="sheet" id="attachSheet" hidden role="dialog" aria-label="选择发送内容">
+  <div class="sheet-title">发送什么？</div>
+  <label class="sheet-option" for="imageInput" id="chooseImageBtn">
+    <span class="sheet-icon">🖼</span>
+    <span><strong>选择图片</strong><span>从相册或图片文件中选择，可多选</span></span>
+  </label>
+  <label class="sheet-option" for="fileInput" id="chooseFileBtn">
+    <span class="sheet-icon">📁</span>
+    <span><strong>选择文件</strong><span>文档、压缩包、安装包等任意文件，可多选</span></span>
+  </label>
+  <button class="sheet-cancel" id="sheetCancelBtn" type="button">取消</button>
 </div>
 <script src="/qrcode.js"></script>
 <script src="/app.js"></script>
