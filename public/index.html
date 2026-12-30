@@ -168,6 +168,14 @@ html.light .sheet-option{background:#fff;color:#111;border-color:#e5e5e5}
 html.light .sheet-option span,html.light .sheet-title{color:#888}
 html.light .sheet-icon{background:#eef4fb}
 html.light .sheet-cancel{color:#333}
+
+.system-msg{text-align:center;margin:14px 0}
+.system-msg span{display:inline-block;background:rgba(120,135,160,.22);color:#c8d5e8;border-radius:999px;padding:5px 12px;font-size:13px}
+.media-preview{display:block;width:260px;max-width:100%;max-height:340px;object-fit:contain;background:#000;border-radius:8px;margin:0 0 8px}
+video.media-preview{height:auto}
+.media-note{color:#8fa4bf;font-size:13px;margin:0 0 8px}
+html.light .system-msg span{background:#d9d9d9;color:#666}
+@media (max-width:560px){.media-preview{width:220px;max-height:300px}}
 @media (max-width:560px){
   .chat-box{height:500px;max-height:60vh;padding:14px 10px}
   .file-card{width:245px;padding:10px}
@@ -257,9 +265,9 @@ html.light .sheet-cancel{color:#333}
     </div>
 
     <div class="composer-bar">
-      <button class="attach-btn" id="attachBtn" type="button" aria-label="选择图片或文件" title="选择图片或文件">+</button>
+      <button class="attach-btn" id="attachBtn" type="button" aria-label="选择图片、视频或文件" title="选择图片、视频或文件">+</button>
       <input id="fileInput" type="file" multiple>
-      <input id="imageInput" type="file" accept="image/*" multiple>
+      <input id="imageInput" type="file" accept="image/*,video/*" multiple>
       <textarea id="textInput" placeholder="输入文字，点 + 选择文件"></textarea>
       <button class="btn primary" id="sendTextBtn" type="button" disabled>发送</button>
     </div>
@@ -287,7 +295,7 @@ html.light .sheet-cancel{color:#333}
   <div class="sheet-title">发送什么？</div>
   <label class="sheet-option" for="imageInput" id="chooseImageBtn">
     <span class="sheet-icon">🖼</span>
-    <span><strong>选择图片</strong><span>从相册或图片文件中选择，可多选</span></span>
+    <span><strong>选择图片/视频</strong><span>从相册或媒体文件中选择，可多选</span></span>
   </label>
   <label class="sheet-option" for="fileInput" id="chooseFileBtn">
     <span class="sheet-icon">📁</span>

@@ -62,6 +62,7 @@
     receiving: null,
     activeFileMsg: null,
     pendingAcks: {},
+    disconnectNoticeShown: false,
     statsTimer: null,
     wakeLock: null,
     intentionalLeave: false,
@@ -132,7 +133,7 @@
     var canSend = state.connected && state.dc && state.dc.readyState === 'open' && !state.sending;
     els.sendFilesBtn.disabled = !(canSend && state.selectedFiles.length > 0);
     els.speedTestBtn.disabled = !canSend;
-    els.sendTextBtn.disabled = !canSend;
+    els.sendTextBtn.disabled = !(state.connected && state.dc && state.dc.readyState === 'open');
     els.cancelBtn.hidden = !state.sending;
     els.createBtn.disabled = !!state.room;
     els.joinBtn.disabled = !!state.room;
@@ -353,6 +354,18 @@
     state.statsTimer = window.setInterval(updatePathStats, 2000);
   }
 
+  function addSystemMessage(text) {
+    var empty = document.getElementById('chatEmpty');
+    if (empty && empty.parentNode) empty.parentNode.removeChild(empty);
+    var row = document.createElement('div');
+    row.className = 'system-msg';
+    var span = document.createElement('span');
+    span.textContent = text;
+    row.appendChild(span);
+    els.messages.appendChild(row);
+    els.messages.scrollTop = els.messages.scrollHeight;
+  }
+
   function addMessage(text, mine) {
     var empty = document.getElementById('chatEmpty');
     if (empty && empty.parentNode) empty.parentNode.removeChild(empty);
@@ -417,7 +430,52 @@
     return match ? match[1].toUpperCase() : '文件';
   }
 
-  function addFileMessage(name, size, mine) {
+  function mediaKind(name, mime) {
+    mime = String(mime || '').toLowerCase();
+    if (mime.indexOf('image/') === 0) return 'image';
+    if (mime.indexOf('video/') === 0) return 'video';
+    if (/\.(jpg|jpeg|png|gif|webp|bmp|svg|avif)$/i.test(name || '')) return 'image';
+    if (/\.(mp4|webm|mov|m4v|3gp)$/i.test(name || '')) return 'video';
+    return '';
+  }
+
+  function setMediaPreview(msg, name, size, mime, url) {
+    if (!msg || !url || msg.previewSet) return;
+    var kind = mediaKind(name, mime);
+    if (!kind) return;
+    var limit = kind === 'image' ? 20 * 1024 * 1024 : 100 * 1024 * 1024;
+    if (size > limit) {
+      var note = document.createElement('div');
+      note.className = 'media-note';
+      note.textContent = (kind === 'image' ? '图片' : '视频') + '较大，不直接预览，点文件卡片保存后查看';
+      msg.main.insertBefore(note, msg.card);
+      msg.previewSet = true;
+      return;
+    }
+    var el = document.createElement(kind === 'image' ? 'img' : 'video');
+    el.className = 'media-preview';
+    el.src = url;
+    if (kind === 'image') {
+      el.alt = name;
+    } else {
+      el.controls = true;
+      el.preload = 'metadata';
+      el.setAttribute('playsinline', 'playsinline');
+      el.addEventListener('loadedmetadata', function () {
+        if (el.duration && el.duration > 600) {
+          var note2 = document.createElement('div');
+          note2.className = 'media-note';
+          note2.textContent = '视频超过 10 分钟，不直接预览，点文件卡片保存后查看';
+          if (el.parentNode) el.parentNode.replaceChild(note2, el);
+        }
+      });
+    }
+    msg.main.insertBefore(el, msg.card);
+    msg.previewSet = true;
+    els.messages.scrollTop = els.messages.scrollHeight;
+  }
+
+  function addFileMessage(name, size, mine, mime, previewUrl) {
     var empty = document.getElementById('chatEmpty');
     if (empty && empty.parentNode) empty.parentNode.removeChild(empty);
 
@@ -479,7 +537,9 @@
     }
     els.messages.appendChild(row);
     els.messages.scrollTop = els.messages.scrollHeight;
-    return { card: card, status: status, bar: bar, progress: progress };
+    var msg = { card: card, status: status, bar: bar, progress: progress, main: main, previewSet: false };
+    if (previewUrl) setMediaPreview(msg, name, size, mime, previewUrl);
+    return msg;
   }
 
   function sendControl(data) {
@@ -544,7 +604,7 @@
         chunks: [],
         received: 0,
         startedAt: Date.now(),
-        msg: addFileMessage(String(data.name || '未命名文件'), Number(data.size || 0), false)
+        msg: addFileMessage(String(data.name || '未命名文件'), Number(data.size || 0), false, String(data.mime || ''), null)
       };
       state.activeFileMsg = state.receiving.msg;
       setStatus('正在接收：' + state.receiving.name, 'wait');
@@ -591,6 +651,7 @@
         receiving.msg.card.setAttribute('data-ready', '1');
         receiving.msg.bar.style.width = '100%';
         receiving.msg.status.textContent = '已接收，点击保存 · 用时 ' + (elapsed / 1000).toFixed(1) + ' 秒';
+        setMediaPreview(receiving.msg, receiving.name, receiving.size, receiving.mime, url);
       }
       state.activeFileMsg = null;
       setProgress(receiving.size, receiving.size,
@@ -645,6 +706,7 @@
 
     channel.onopen = function () {
       state.connected = true;
+      state.disconnectNoticeShown = false;
       setStatus('已连接，可以发送文件', 'ok');
       requestWakeLock();
       startStats();
@@ -653,6 +715,10 @@
 
     channel.onclose = function () {
       state.connected = false;
+      if (state.room && !state.intentionalLeave && !state.disconnectNoticeShown) {
+        state.disconnectNoticeShown = true;
+        addSystemMessage('连接已断开');
+      }
       if (state.room) setStatus('连接已断开，等待对方重新进入', 'bad');
       updateButtons();
     };
@@ -826,6 +892,10 @@
 
         if (data.type === 'peer-left') {
           state.peerPresent = false;
+          if (!state.disconnectNoticeShown) {
+            state.disconnectNoticeShown = true;
+            addSystemMessage('对方已离开，连接已断开');
+          }
           closePeerConnection();
           setStatus('对方已离开，等待另一台设备进入…', 'wait');
           return;
@@ -845,6 +915,10 @@
 
       ws.onclose = function () {
         if (state.room === room && !state.intentionalLeave) {
+          if (!state.disconnectNoticeShown) {
+            state.disconnectNoticeShown = true;
+            addSystemMessage('连接已断开');
+          }
           setStatus('牵线服务已断开，请重新进入房间', 'bad');
           closePeerConnection();
         }
@@ -898,7 +972,9 @@
     var offset = 0;
     var startedAt = Date.now();
 
-    var fileMsg = addFileMessage(file.name, file.size, true);
+    var previewUrl = null;
+    try { previewUrl = window.URL.createObjectURL(file); } catch (e) {}
+    var fileMsg = addFileMessage(file.name, file.size, true, file.type || '', previewUrl);
     state.activeFileMsg = fileMsg;
     if (!sendControl({ type: 'file-start', id: id, name: file.name, size: file.size, mime: file.type || 'application/octet-stream' })) {
       fileMsg.status.textContent = '发送失败：连接已断开';
