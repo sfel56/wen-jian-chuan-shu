@@ -113,6 +113,53 @@ html.light .msg-copy{background:#fff;color:#31527d;border-color:#bfd2ea}
 html.light .btn{background:#e8f0fa;color:#17365f;border-color:#bfd2ea}
 html.light .btn.primary{color:#fff}
 html.light .btn.danger{background:#fdecec;color:#8a2636;border-color:#efb8c0}
+
+.chat-card{padding:0;overflow:hidden}
+.chat-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid #26344a;background:#141e2e}
+.chat-title{font-size:18px;font-weight:750}
+.chat-subtitle{color:#8fa4bf;font-size:13px;margin-top:2px}
+.chat-tools{display:flex;flex:0 0 auto}
+.chat-tools .btn{min-height:38px;padding:7px 11px;font-size:14px;margin-left:8px}
+.chat-box{margin:0;background:#0d1523;border:0;border-radius:0;padding:16px 14px;height:520px;max-height:62vh;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.msg-avatar{border-radius:8px}
+.msg-row.mine .msg-avatar{background:#07c160}
+.msg-bubble{border-radius:7px;background:#22334d}
+.msg-row.theirs .msg-bubble{border-bottom-left-radius:7px}
+.msg-row.mine .msg-bubble{background:#95ec69;color:#111;border-bottom-right-radius:7px}
+.file-card{display:flex;align-items:center;width:300px;max-width:100%;background:#fff;color:#17202f;border-radius:7px;padding:12px;text-decoration:none;border:1px solid #dbe5f1}
+.file-card-main{flex:1 1 auto;min-width:0}
+.file-card-name{font-weight:650;word-break:break-all;line-height:1.35}
+.file-card-meta{color:#7a8798;font-size:13px;margin-top:5px;word-break:break-word}
+.file-card-status{color:#07a653;font-size:13px;margin-top:4px;word-break:break-word}
+.file-card-icon{width:46px;height:54px;flex:0 0 auto;margin-left:12px;border-radius:6px;background:#e8f0fa;color:#2f7df6;text-align:center;line-height:54px;font-size:13px;font-weight:800;overflow:hidden}
+.file-card-progress{height:5px;background:#e6edf6;border-radius:999px;overflow:hidden;margin-top:9px}
+.file-card-progress-bar{height:100%;width:0;background:#07c160}
+.selected-tray{border-top:1px solid #26344a;background:#141e2e;padding:10px 14px}
+.selected-tray .list{margin:0}
+.selected-tray .list li{padding:7px 0}
+.selected-actions{display:flex;justify-content:flex-end;margin-top:8px}
+.composer-bar{display:flex;align-items:flex-end;border-top:1px solid #26344a;background:#141e2e;padding:10px}
+.attach-btn{width:46px;height:46px;flex:0 0 auto;border:1px solid #355078;border-radius:50%;background:#22334d;color:#fff;font-size:28px;line-height:42px;text-align:center;cursor:pointer;margin-right:9px}
+.composer-bar textarea{flex:1 1 auto;min-height:46px;max-height:120px;margin-right:9px;border-radius:8px;background:#0f1726}
+.composer-bar .btn{flex:0 0 auto;min-height:46px}
+.transfer-progress{padding:0 14px 12px;background:#141e2e}
+.transfer-progress .progress{margin-top:0}
+html.light .chat-head,html.light .selected-tray,html.light .composer-bar,html.light .transfer-progress{background:#f7f7f7;border-color:#e2e2e2}
+html.light .chat-subtitle{color:#888}
+html.light .chat-box{background:#ededed}
+html.light .msg-bubble{background:#fff;color:#111;border-color:#e5e5e5}
+html.light .msg-row.mine .msg-bubble{background:#95ec69;color:#111}
+html.light .msg-avatar{background:#d8d8d8;color:#555}
+html.light .msg-row.mine .msg-avatar{background:#07c160;color:#fff}
+html.light .attach-btn{background:#fff;color:#333;border-color:#d8d8d8}
+html.light .composer-bar textarea{background:#fff}
+@media (max-width:560px){
+  .chat-box{height:500px;max-height:60vh;padding:14px 10px}
+  .file-card{width:245px;padding:10px}
+  .file-card-icon{width:40px;height:48px;line-height:48px;margin-left:9px}
+  .chat-head{padding:12px}
+  .chat-tools .btn{padding:7px 9px}
+}
 @media (max-width:560px){
   .wrap{padding:16px 12px 30px}
   h1{font-size:26px}
@@ -173,38 +220,37 @@ html.light .btn.danger{background:#fdecec;color:#8a2636;border-color:#efb8c0}
     </div>
   </section>
 
-  <section class="card">
-    <h2>2. 发送文件</h2>
-    <label class="file-picker" for="fileInput">
-      <strong>选择文件</strong>
-      <span>可以一次选多个；连接成功后才能发送</span>
-    </label>
-    <input id="fileInput" type="file" multiple>
-    <ul class="list" id="selectedList"></ul>
-    <div class="row">
-      <button class="btn primary" id="sendFilesBtn" type="button" disabled>发送所选文件</button>
-      <button class="btn" id="speedTestBtn" type="button" disabled>测速 4 MB</button>
-      <button class="btn danger" id="cancelBtn" type="button" hidden>取消传输</button>
+  <section class="card chat-card">
+    <div class="chat-head">
+      <div>
+        <div class="chat-title">文件传输助手</div>
+        <div class="chat-subtitle">文字和文件都在这里发送、接收</div>
+      </div>
+      <div class="chat-tools">
+        <button class="btn" id="speedTestBtn" type="button" disabled>测速</button>
+        <button class="btn danger" id="cancelBtn" type="button" hidden>取消</button>
+      </div>
     </div>
-    <div class="progress"><div class="progress-bar" id="progressBar"></div></div>
-    <div class="progress-text" id="progressText">尚未开始传输</div>
-    <p class="hint">接收方会把文件先放在浏览器内存里。手机上建议先传小文件测试；几百 MB 以上的文件可能因内存不足失败。</p>
-  </section>
 
-  <section class="card">
-    <h2>文字聊天</h2>
-    <div id="messages" class="chat-box"><div class="chat-empty" id="chatEmpty">连接成功后，可以在这里发送文字。</div></div>
-    <div class="composer">
-      <textarea id="textInput" placeholder="输入要发送的文字"></textarea>
+    <div id="messages" class="chat-box"><div class="chat-empty" id="chatEmpty">连接成功后，像聊天一样发送文字和文件。</div></div>
+
+    <div class="selected-tray" id="selectedTray" hidden>
+      <ul class="list" id="selectedList"></ul>
+      <div class="selected-actions">
+        <button class="btn primary" id="sendFilesBtn" type="button" disabled>发送文件</button>
+      </div>
+    </div>
+
+    <div class="composer-bar">
+      <label class="attach-btn" for="fileInput" aria-label="选择文件" title="选择文件">+</label>
+      <input id="fileInput" type="file" multiple>
+      <textarea id="textInput" placeholder="输入文字，点 + 选择文件"></textarea>
       <button class="btn primary" id="sendTextBtn" type="button" disabled>发送</button>
     </div>
-    <p class="hint">电脑上按 Enter 发送，Shift + Enter 换行；每条消息旁边都可以一键复制。</p>
-  </section>
-
-  <section class="card">
-    <h2>收到的文件</h2>
-    <div id="receivedEmpty" class="hint">还没有收到文件。</div>
-    <ul class="list" id="receivedList"></ul>
+    <div class="transfer-progress">
+      <div class="progress"><div class="progress-bar" id="progressBar"></div></div>
+      <div class="progress-text" id="progressText">尚未开始传输</div>
+    </div>
   </section>
 
   <section class="card notes">

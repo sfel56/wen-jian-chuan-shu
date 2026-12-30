@@ -26,6 +26,7 @@
     qrCanvas: $('qrCanvas'),
     fileInput: $('fileInput'),
     selectedList: $('selectedList'),
+    selectedTray: $('selectedTray'),
     sendFilesBtn: $('sendFilesBtn'),
     speedTestBtn: $('speedTestBtn'),
     cancelBtn: $('cancelBtn'),
@@ -33,9 +34,7 @@
     progressText: $('progressText'),
     textInput: $('textInput'),
     sendTextBtn: $('sendTextBtn'),
-    messages: $('messages'),
-    receivedEmpty: $('receivedEmpty'),
-    receivedList: $('receivedList')
+    messages: $('messages')
   };
 
   var state = {
@@ -54,6 +53,7 @@
     sending: false,
     cancelRequested: false,
     receiving: null,
+    activeFileMsg: null,
     statsTimer: null,
     wakeLock: null,
     intentionalLeave: false,
@@ -70,6 +70,10 @@
     var percent = total > 0 ? Math.min(100, Math.round(done * 100 / total)) : 100;
     els.progressBar.style.width = percent + '%';
     if (label) els.progressText.textContent = label;
+    if (state.activeFileMsg) {
+      state.activeFileMsg.bar.style.width = percent + '%';
+      if (label) state.activeFileMsg.status.textContent = label;
+    }
   }
 
   function formatBytes(bytes) {
@@ -400,27 +404,74 @@
     els.messages.scrollTop = els.messages.scrollHeight;
   }
 
-  function addReceivedFile(name, size, url, elapsedMs) {
-    els.receivedEmpty.hidden = true;
-    var li = document.createElement('li');
-    var title = document.createElement('span');
-    title.className = 'file-name';
+  function fileExt(name) {
+    var match = String(name || '').match(/\.([A-Za-z0-9]{1,8})$/);
+    return match ? match[1].toUpperCase() : '文件';
+  }
+
+  function addFileMessage(name, size, mine) {
+    var empty = document.getElementById('chatEmpty');
+    if (empty && empty.parentNode) empty.parentNode.removeChild(empty);
+
+    var row = document.createElement('div');
+    row.className = 'msg-row ' + (mine ? 'mine' : 'theirs');
+    var avatar = document.createElement('div');
+    avatar.className = 'msg-avatar';
+    avatar.textContent = mine ? '我' : '对方';
+    var main = document.createElement('div');
+    main.className = 'msg-main';
+    var now = new Date();
+    var meta = document.createElement('div');
+    meta.className = 'msg-meta';
+    meta.textContent = (mine ? '我' : '对方') + ' · ' +
+      (now.getHours() < 10 ? '0' : '') + now.getHours() + ':' +
+      (now.getMinutes() < 10 ? '0' : '') + now.getMinutes();
+
+    var card = document.createElement(mine ? 'div' : 'a');
+    card.className = 'file-card';
+    if (!mine) {
+      card.href = '#';
+      card.addEventListener('click', function (event) {
+        if (!card.getAttribute('data-ready')) event.preventDefault();
+      });
+    }
+    var cardMain = document.createElement('div');
+    cardMain.className = 'file-card-main';
+    var title = document.createElement('div');
+    title.className = 'file-card-name';
     title.textContent = name;
-    var meta = document.createElement('span');
-    meta.className = 'file-size';
-    meta.textContent = formatBytes(size) + (elapsedMs ? ' · 用时 ' + (elapsedMs / 1000).toFixed(1) + ' 秒' : '');
-    var br = document.createElement('br');
-    var link = document.createElement('a');
-    link.className = 'download-link';
-    link.href = url;
-    link.download = name;
-    link.textContent = '保存文件';
-    li.appendChild(title);
-    li.appendChild(meta);
-    li.appendChild(br);
-    li.appendChild(link);
-    if (els.receivedList.firstChild) els.receivedList.insertBefore(li, els.receivedList.firstChild);
-    else els.receivedList.appendChild(li);
+    var info = document.createElement('div');
+    info.className = 'file-card-meta';
+    info.textContent = formatBytes(size);
+    var status = document.createElement('div');
+    status.className = 'file-card-status';
+    status.textContent = mine ? '准备发送' : '正在接收';
+    var progress = document.createElement('div');
+    progress.className = 'file-card-progress';
+    var bar = document.createElement('div');
+    bar.className = 'file-card-progress-bar';
+    progress.appendChild(bar);
+    cardMain.appendChild(title);
+    cardMain.appendChild(info);
+    cardMain.appendChild(status);
+    cardMain.appendChild(progress);
+    var icon = document.createElement('div');
+    icon.className = 'file-card-icon';
+    icon.textContent = fileExt(name);
+    card.appendChild(cardMain);
+    card.appendChild(icon);
+    main.appendChild(meta);
+    main.appendChild(card);
+    if (mine) {
+      row.appendChild(main);
+      row.appendChild(avatar);
+    } else {
+      row.appendChild(avatar);
+      row.appendChild(main);
+    }
+    els.messages.appendChild(row);
+    els.messages.scrollTop = els.messages.scrollHeight;
+    return { card: card, status: status, bar: bar, progress: progress };
   }
 
   function sendControl(data) {
@@ -465,8 +516,10 @@
         mime: String(data.mime || 'application/octet-stream'),
         chunks: [],
         received: 0,
-        startedAt: Date.now()
+        startedAt: Date.now(),
+        msg: addFileMessage(String(data.name || '未命名文件'), Number(data.size || 0), false)
       };
+      state.activeFileMsg = state.receiving.msg;
       setStatus('正在接收：' + state.receiving.name, 'wait');
       setProgress(0, state.receiving.size, '准备接收 ' + state.receiving.name);
       return;
@@ -490,6 +543,8 @@
 
     if (data.type === 'file-cancel' || data.type === 'test-cancel') {
       if (state.receiving && state.receiving.id === data.id) {
+        if (state.receiving.msg) state.receiving.msg.status.textContent = '对方已取消';
+        state.activeFileMsg = null;
         setStatus('对方取消了传输', 'bad');
         setProgress(0, 1, '传输已取消');
         state.receiving = null;
@@ -503,10 +558,17 @@
       var elapsed = Date.now() - receiving.startedAt;
       var blob = new Blob(receiving.chunks, { type: receiving.mime });
       var url = window.URL.createObjectURL(blob);
-      addReceivedFile(receiving.name, receiving.size, url, elapsed);
+      if (receiving.msg) {
+        receiving.msg.card.href = url;
+        receiving.msg.card.download = receiving.name;
+        receiving.msg.card.setAttribute('data-ready', '1');
+        receiving.msg.bar.style.width = '100%';
+        receiving.msg.status.textContent = '已接收，点击保存 · 用时 ' + (elapsed / 1000).toFixed(1) + ' 秒';
+      }
+      state.activeFileMsg = null;
       setProgress(receiving.size, receiving.size,
         '接收完成：' + receiving.name + ' · 平均 ' + formatSpeed(receiving.size / Math.max(0.001, elapsed / 1000)));
-      setStatus('文件接收完成，点击“保存文件”', 'ok');
+      setStatus('文件接收完成，点击文件卡片保存', 'ok');
       sendControl({ type: 'file-received', id: receiving.id, name: receiving.name, size: receiving.size, elapsedMs: elapsed });
       state.receiving = null;
       updatePathStats();
@@ -807,7 +869,11 @@
     var offset = 0;
     var startedAt = Date.now();
 
+    var fileMsg = addFileMessage(file.name, file.size, true);
+    state.activeFileMsg = fileMsg;
     if (!sendControl({ type: 'file-start', id: id, name: file.name, size: file.size, mime: file.type || 'application/octet-stream' })) {
+      fileMsg.status.textContent = '发送失败：连接已断开';
+      state.activeFileMsg = null;
       return Promise.reject(new Error('连接已断开'));
     }
 
@@ -824,6 +890,8 @@
         var elapsed = Date.now() - startedAt;
         setProgress(file.size, file.size,
           '发送完成：' + file.name + ' · 平均 ' + formatSpeed(file.size / Math.max(0.001, elapsed / 1000)));
+        fileMsg.status.textContent = '已发送 · 平均 ' + formatSpeed(file.size / Math.max(0.001, elapsed / 1000));
+        state.activeFileMsg = null;
         setStatus('发送完成：' + file.name, 'ok');
         updatePathStats();
         return Promise.resolve();
@@ -869,9 +937,16 @@
     }
 
     next().then(function () {
+      state.selectedFiles = [];
+      els.fileInput.value = '';
+      renderSelectedFiles();
       setStatus('所选文件全部发送完成', 'ok');
     }).catch(function (error) {
       var message = error && error.message ? error.message : String(error);
+      if (state.activeFileMsg) {
+        state.activeFileMsg.status.textContent = message === '已取消' ? '已取消发送' : '发送失败：' + message;
+        state.activeFileMsg = null;
+      }
       setStatus(message === '已取消' ? '传输已取消' : '发送失败：' + message, message === '已取消' ? 'wait' : 'bad');
       setProgress(0, 1, message === '已取消' ? '传输已取消' : '发送失败');
     }).then(function () {
@@ -928,6 +1003,9 @@
   }
 
   function renderSelectedFiles() {
+    els.selectedTray.hidden = state.selectedFiles.length === 0;
+    els.sendFilesBtn.textContent = state.selectedFiles.length > 1 ?
+      '发送 ' + state.selectedFiles.length + ' 个文件' : '发送文件';
     els.selectedList.innerHTML = '';
     state.selectedFiles.forEach(function (file) {
       var li = document.createElement('li');
