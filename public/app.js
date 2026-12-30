@@ -61,6 +61,7 @@
     cancelRequested: false,
     receiving: null,
     activeFileMsg: null,
+    pendingAcks: {},
     statsTimer: null,
     wakeLock: null,
     intentionalLeave: false,
@@ -505,6 +506,25 @@
     setProgress(done, total, progressLabel(prefix, done, total, startedAt));
   }
 
+  function waitForAck(id, timeoutMs) {
+    return new Promise(function (resolve, reject) {
+      var timer = window.setTimeout(function () {
+        delete state.pendingAcks[id];
+        reject(new Error('等待对方接收确认超时'));
+      }, timeoutMs || 30000);
+      state.pendingAcks[id] = function (data) {
+        window.clearTimeout(timer);
+        delete state.pendingAcks[id];
+        resolve(data);
+      };
+    });
+  }
+
+  function effectiveSent(queued) {
+    var buffered = state.dc ? Number(state.dc.bufferedAmount || 0) : 0;
+    return Math.max(0, queued - buffered);
+  }
+
   function handleControl(data) {
     if (!data || !data.type) return;
 
@@ -596,11 +616,13 @@
     }
 
     if (data.type === 'file-received') {
+      if (state.pendingAcks[data.id]) state.pendingAcks[data.id](data);
       setStatus('对方已收到：' + String(data.name || '文件'), 'ok');
       return;
     }
 
     if (data.type === 'test-received') {
+      if (state.pendingAcks[data.id]) state.pendingAcks[data.id](data);
       var ackSpeed = Number(data.size || 0) / Math.max(0.001, Number(data.elapsedMs || 1) / 1000);
       setStatus('测速完成，对方接收平均 ' + formatSpeed(ackSpeed), 'ok');
     }
@@ -893,15 +915,20 @@
         return Promise.reject(new Error('已取消'));
       }
       if (offset >= file.size) {
+        var ackPromise = waitForAck(id, 60000);
         sendControl({ type: 'file-end', id: id });
-        var elapsed = Date.now() - startedAt;
-        setProgress(file.size, file.size,
-          '发送完成：' + file.name + ' · 平均 ' + formatSpeed(file.size / Math.max(0.001, elapsed / 1000)));
-        fileMsg.status.textContent = '已发送 · 平均 ' + formatSpeed(file.size / Math.max(0.001, elapsed / 1000));
-        state.activeFileMsg = null;
-        setStatus('发送完成：' + file.name, 'ok');
-        updatePathStats();
-        return Promise.resolve();
+        setProgress(file.size, file.size, '数据已发出，等待对方接收确认…');
+        fileMsg.status.textContent = '等待对方接收确认…';
+        return ackPromise.then(function (ack) {
+          var elapsed = Number(ack.elapsedMs || (Date.now() - startedAt));
+          var speed = file.size / Math.max(0.001, elapsed / 1000);
+          setProgress(file.size, file.size,
+            '对方已接收：' + file.name + ' · 平均 ' + formatSpeed(speed));
+          fileMsg.status.textContent = '对方已接收 · 平均 ' + formatSpeed(speed);
+          state.activeFileMsg = null;
+          setStatus('对方已接收：' + file.name, 'ok');
+          updatePathStats();
+        });
       }
 
       var end = Math.min(file.size, offset + CHUNK_SIZE);
@@ -910,7 +937,7 @@
           if (state.cancelRequested) throw new Error('已取消');
           state.dc.send(buffer);
           offset = end;
-          maybeUpdateProgress('发送中', offset, file.size, startedAt, offset >= file.size);
+          maybeUpdateProgress('发送中', effectiveSent(offset), file.size, startedAt, false);
           return step();
         });
       }).catch(function (error) {
@@ -986,16 +1013,22 @@
         return Promise.reject(new Error('已取消'));
       }
       if (sent >= TEST_SIZE) {
+        var ackPromise = waitForAck(id, 30000);
         sendControl({ type: 'test-end', id: id });
-        var elapsed = Date.now() - startedAt;
-        setProgress(TEST_SIZE, TEST_SIZE,
-          '测速数据已发出 · 平均 ' + formatSpeed(TEST_SIZE / Math.max(0.001, elapsed / 1000)) + '，等待对方确认');
-        return Promise.resolve();
+        setProgress(TEST_SIZE, TEST_SIZE, '测速数据已发出，等待对方接收确认…');
+        return ackPromise.then(function (ack) {
+          var elapsed = Number(ack.elapsedMs || (Date.now() - startedAt));
+          var received = Number(ack.size || TEST_SIZE);
+          var speed = received / Math.max(0.001, elapsed / 1000);
+          setProgress(TEST_SIZE, TEST_SIZE,
+            '测速完成：对方接收平均 ' + formatSpeed(speed) + ' · 用时 ' + (elapsed / 1000).toFixed(1) + ' 秒');
+          setStatus('测速完成，对方接收平均 ' + formatSpeed(speed), 'ok');
+        });
       }
       return waitForBuffer().then(function () {
         state.dc.send(chunk.buffer);
         sent += CHUNK_SIZE;
-        maybeUpdateProgress('测速发送中', sent, TEST_SIZE, startedAt, sent >= TEST_SIZE);
+        maybeUpdateProgress('测速发送中', effectiveSent(sent), TEST_SIZE, startedAt, false);
         return step();
       });
     }
