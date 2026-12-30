@@ -63,6 +63,9 @@
     activeFileMsg: null,
     pendingAcks: {},
     disconnectNoticeShown: false,
+    heartbeatTimer: null,
+    lastPeerSeen: 0,
+    iceDisconnectTimer: null,
     statsTimer: null,
     wakeLock: null,
     intentionalLeave: false,
@@ -276,6 +279,14 @@
       window.clearInterval(state.statsTimer);
       state.statsTimer = null;
     }
+    if (state.heartbeatTimer) {
+      window.clearInterval(state.heartbeatTimer);
+      state.heartbeatTimer = null;
+    }
+    if (state.iceDisconnectTimer) {
+      window.clearTimeout(state.iceDisconnectTimer);
+      state.iceDisconnectTimer = null;
+    }
     if (state.dc) {
       try { state.dc.close(); } catch (e) {}
       state.dc = null;
@@ -364,6 +375,37 @@
     row.appendChild(span);
     els.messages.appendChild(row);
     els.messages.scrollTop = els.messages.scrollHeight;
+  }
+
+  function markDisconnected(text) {
+    state.connected = false;
+    if (!state.disconnectNoticeShown) {
+      state.disconnectNoticeShown = true;
+      addSystemMessage(text || '连接已断开');
+    }
+    setStatus('连接已断开，等待对方恢复或重新进入', 'bad');
+    updateButtons();
+  }
+
+  function markReconnected() {
+    if (!state.disconnectNoticeShown) return;
+    state.disconnectNoticeShown = false;
+    state.connected = true;
+    addSystemMessage('连接已恢复');
+    setStatus('已连接，可以发送文件', 'ok');
+    updateButtons();
+  }
+
+  function startHeartbeat() {
+    state.lastPeerSeen = Date.now();
+    if (state.heartbeatTimer) window.clearInterval(state.heartbeatTimer);
+    state.heartbeatTimer = window.setInterval(function () {
+      if (!state.dc || state.dc.readyState !== 'open') return;
+      try { state.dc.send(JSON.stringify({ type: 'ping', t: Date.now() })); } catch (e) {}
+      if (state.lastPeerSeen && Date.now() - state.lastPeerSeen > 14000) {
+        markDisconnected('连接已断开（对方无响应）');
+      }
+    }, 4000);
   }
 
   function addMessage(text, mine) {
@@ -587,6 +629,15 @@
 
   function handleControl(data) {
     if (!data || !data.type) return;
+    state.lastPeerSeen = Date.now();
+    if (data.type === 'ping') {
+      sendControl({ type: 'pong', t: data.t });
+      return;
+    }
+    if (data.type === 'pong') {
+      markReconnected();
+      return;
+    }
 
     if (data.type === 'text') {
       addMessage(String(data.text || ''), false);
@@ -690,6 +741,7 @@
   }
 
   function handleBinary(buffer) {
+    state.lastPeerSeen = Date.now();
     var receiving = state.receiving;
     if (!receiving) return;
     var byteLength = buffer.byteLength || buffer.length || 0;
@@ -710,15 +762,13 @@
       setStatus('已连接，可以发送文件', 'ok');
       requestWakeLock();
       startStats();
+      startHeartbeat();
       updateButtons();
     };
 
     channel.onclose = function () {
       state.connected = false;
-      if (state.room && !state.intentionalLeave && !state.disconnectNoticeShown) {
-        state.disconnectNoticeShown = true;
-        addSystemMessage('连接已断开');
-      }
+      if (state.room && !state.intentionalLeave) markDisconnected('连接已断开');
       if (state.room) setStatus('连接已断开，等待对方重新进入', 'bad');
       updateButtons();
     };
@@ -787,8 +837,23 @@
         setStatus('网络路径已接通，正在打开数据通道…', 'wait');
         startStats();
       }
-      if (iceState === 'disconnected') setStatus('连接暂时中断，正在等待恢复…', 'wait');
+      if (iceState === 'disconnected') {
+        setStatus('连接暂时中断，正在等待恢复…', 'wait');
+        if (state.iceDisconnectTimer) window.clearTimeout(state.iceDisconnectTimer);
+        state.iceDisconnectTimer = window.setTimeout(function () {
+          if (state.pc === pc && pc.iceConnectionState === 'disconnected') {
+            markDisconnected('连接已断开');
+          }
+        }, 8000);
+      }
+      if (iceState === 'connected' || iceState === 'completed') {
+        if (state.iceDisconnectTimer) {
+          window.clearTimeout(state.iceDisconnectTimer);
+          state.iceDisconnectTimer = null;
+        }
+      }
       if (iceState === 'failed') {
+        if (state.connected || state.disconnectNoticeShown) markDisconnected('连接已断开');
         setStatus(state.turnConfigured ?
           '直连和中继都失败了，请换网络或开关代理再试' :
           '直连失败。当前未配置 TURN 中继，可换网络、开关代理，或配置中继兜底', 'bad');
@@ -798,7 +863,11 @@
 
     pc.onconnectionstatechange = function () {
       if (pc.connectionState === 'failed' && pc.iceConnectionState !== 'failed') {
+        if (state.connected || state.disconnectNoticeShown) markDisconnected('连接已断开');
         setStatus('连接失败，请重新进入房间再试', 'bad');
+      }
+      if (pc.connectionState === 'closed' && state.room && !state.intentionalLeave) {
+        markDisconnected('连接已断开');
       }
     };
 
