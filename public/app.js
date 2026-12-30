@@ -391,7 +391,7 @@
     if (!state.disconnectNoticeShown) return;
     state.disconnectNoticeShown = false;
     state.connected = true;
-    addSystemMessage('连接已恢复');
+    addSystemMessage('已恢复连接');
     setStatus('已连接，可以发送文件', 'ok');
     updateButtons();
   }
@@ -757,8 +757,10 @@
     channel.bufferedAmountLowThreshold = BUFFER_LOW;
 
     channel.onopen = function () {
+      var wasDisconnected = state.disconnectNoticeShown;
       state.connected = true;
       state.disconnectNoticeShown = false;
+      if (wasDisconnected) addSystemMessage('已恢复连接');
       setStatus('已连接，可以发送文件', 'ok');
       requestWakeLock();
       startStats();
@@ -847,6 +849,7 @@
         }, 8000);
       }
       if (iceState === 'connected' || iceState === 'completed') {
+        if (state.dc && state.dc.readyState === 'open') markReconnected();
         if (state.iceDisconnectTimer) {
           window.clearTimeout(state.iceDisconnectTimer);
           state.iceDisconnectTimer = null;
@@ -950,6 +953,7 @@
 
         if (data.type === 'peer-joined') {
           state.peerPresent = true;
+          if (state.disconnectNoticeShown) addSystemMessage('对方已重新进入，正在恢复连接…');
           startPeerConnection();
           return;
         }
